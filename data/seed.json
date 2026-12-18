@@ -1,0 +1,150 @@
+{
+  "users": [
+    {
+      "username": "agronomist",
+      "role": "agronomist",
+      "salt": "578d6c1384495ccf",
+      "hash": "feb7a2e82935c7ac144b361ee1e7fef7243077d2a42c252514cf91d3c3f32e87"
+    }
+  ],
+  "fields": [
+    {
+      "id": "F1",
+      "name": "North Field",
+      "crop": "Wheat",
+      "areaHa": 12,
+      "moisture": 34,
+      "temperature": 18,
+      "ph": 6.8,
+      "health": "good"
+    },
+    {
+      "id": "F2",
+      "name": "River Plot",
+      "crop": "Tomatoes",
+      "areaHa": 4,
+      "moisture": 22,
+      "temperature": 24,
+      "ph": 6.2,
+      "health": "warning"
+    },
+    {
+      "id": "F3",
+      "name": "Greenhouse A",
+      "crop": "Cucumbers",
+      "areaHa": 1,
+      "moisture": 48,
+      "temperature": 27,
+      "ph": 6.5,
+      "health": "good"
+    },
+    {
+      "id": "F4",
+      "name": "South Orchard",
+      "crop": "Oranges",
+      "areaHa": 8,
+      "moisture": 15,
+      "temperature": 29,
+      "ph": 7.4,
+      "health": "critical"
+    }
+  ],
+  "requests": [
+    {
+      "id": "REQ-1A2B3C",
+      "title": "Drip line blocked in row 7",
+      "description": "Several trees in row 7 are not getting water, the drip line looks blocked near the valve.",
+      "requester": "Farm worker",
+      "email": "worker@farm.test",
+      "fieldId": "F4",
+      "category": "irrigation",
+      "priority": "high",
+      "status": "open",
+      "note": "",
+      "createdAt": "2026-12-10T08:30:00.000Z",
+      "updatedAt": "2026-12-10T08:30:00.000Z",
+      "history": [
+        {
+          "status": "open",
+          "at": "2026-12-10T08:30:00.000Z",
+          "by": "Farm worker"
+        }
+      ]
+    },
+    {
+      "id": "REQ-4D5E6F",
+      "title": "Whiteflies on tomato leaves",
+      "description": "Small white insects found under leaves on the east side of the plot.",
+      "requester": "Farm worker",
+      "email": "worker@farm.test",
+      "fieldId": "F2",
+      "category": "pest",
+      "priority": "medium",
+      "status": "in_progress",
+      "note": "",
+      "createdAt": "2026-12-11T08:30:00.000Z",
+      "updatedAt": "2026-12-11T08:30:00.000Z",
+      "history": [
+        {
+          "status": "open",
+          "at": "2026-12-11T08:30:00.000Z",
+          "by": "Farm worker"
+        },
+        {
+          "status": "in_progress",
+          "at": "2026-12-11T08:30:00.000Z",
+          "by": "agronomist",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "REQ-7A8B9C",
+      "title": "Soil test before planting",
+      "description": "Need a nitrogen and pH test before the next planting cycle.",
+      "requester": "Farm worker",
+      "email": "worker@farm.test",
+      "fieldId": "F1",
+      "category": "soil",
+      "priority": "low",
+      "status": "resolved",
+      "note": "Test done, pH 6.8, nitrogen normal.",
+      "createdAt": "2026-12-08T08:30:00.000Z",
+      "updatedAt": "2026-12-08T08:30:00.000Z",
+      "history": [
+        {
+          "status": "open",
+          "at": "2026-12-08T08:30:00.000Z",
+          "by": "Farm worker"
+        },
+        {
+          "status": "resolved",
+          "at": "2026-12-08T08:30:00.000Z",
+          "by": "agronomist",
+          "note": "Test done, pH 6.8, nitrogen normal."
+        }
+      ]
+    },
+    {
+      "id": "REQ-0D1E2F",
+      "title": "Humidity sensor gives zero",
+      "description": "The humidity sensor in Greenhouse A reports 0% since yesterday morning.",
+      "requester": "Farm worker",
+      "email": "worker@farm.test",
+      "fieldId": "F3",
+      "category": "sensor",
+      "priority": "medium",
+      "status": "open",
+      "note": "",
+      "createdAt": "2026-12-14T08:30:00.000Z",
+      "updatedAt": "2026-12-14T08:30:00.000Z",
+      "history": [
+        {
+          "status": "open",
+          "at": "2026-12-14T08:30:00.000Z",
+          "by": "Farm worker"
+        }
+      ]
+    }
+  ]
+}
