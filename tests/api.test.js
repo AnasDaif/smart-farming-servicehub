@@ -5,14 +5,29 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const http = require('node:http');
+const net = require('node:net');
+const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
 
-const TEST_DB = path.join(__dirname, '..', 'data', 'test-db.json');
+const ROOT = path.join(__dirname, '..');
+const TEST_DB = path.join(ROOT, 'data', 'test-db.json');
+const RESTART_DB = path.join(ROOT, 'data', 'test-restart-db.json');
+const BROKEN_DB = path.join(ROOT, 'data', 'test-broken-db.json');
+const CREDENTIALS = path.join(ROOT, 'data', 'credentials.txt');
+
+// Passwords are made up for each run and passed through the environment,
+// so no password is written in this file and the server creates no credentials file.
+const STAFF_PASSWORD = crypto.randomBytes(12).toString('hex');
+const WORKER_PASSWORD = crypto.randomBytes(12).toString('hex');
+process.env.STAFF_PASSWORD = STAFF_PASSWORD;
+process.env.WORKER_PASSWORD = WORKER_PASSWORD;
 process.env.DB_FILE = TEST_DB;
 if (fs.existsSync(TEST_DB)) fs.unlinkSync(TEST_DB);
+const credentialsExistedBefore = fs.existsSync(CREDENTIALS);
 
-const { test, describe, before, after } = require('node:test');
+const { test, describe, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { createServer, reload } = require('../server.js');
+const { createServer, reload, resetLoginLimits } = require('../server.js');
 
 let server;
 let base;
@@ -26,12 +41,17 @@ before(async () => {
 
 after(async () => {
   await new Promise((resolve) => server.close(resolve));
-  for (const f of [TEST_DB, TEST_DB + '.tmp']) if (fs.existsSync(f)) fs.unlinkSync(f);
+  for (const f of [TEST_DB, RESTART_DB, BROKEN_DB]) {
+    for (const file of [f, f + '.tmp']) if (fs.existsSync(file)) fs.unlinkSync(file);
+  }
 });
 
-function api(pathname, { method = 'GET', body, auth, raw } = {}) {
+// the login limiter counts wrong logins per address; clear it so tests do not affect each other
+beforeEach(() => resetLoginLimits());
+
+function api(pathname, { method = 'GET', body, auth, raw, type = 'application/json' } = {}) {
   const headers = {};
-  if (body !== undefined || raw !== undefined) headers['Content-Type'] = 'application/json';
+  if (body !== undefined || raw !== undefined) headers['Content-Type'] = type;
   if (auth) headers['Authorization'] = 'Bearer ' + auth;
   return fetch(base + pathname, {
     method,
@@ -51,6 +71,59 @@ function rawGet(pathname) {
     });
     req.on('error', reject);
     req.end();
+  });
+}
+
+// Sends raw text over a socket, for request lines that fetch and http.request refuse to send.
+function rawSocket(text, port = server.address().port) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    const socket = net.connect(port, '127.0.0.1', () => socket.write(text));
+    socket.on('data', (c) => (data += c));
+    socket.on('end', () => resolve(data));
+    socket.on('close', () => resolve(data));
+    socket.on('error', reject);
+  });
+}
+
+async function loginAs(username, password) {
+  const res = await api('/api/login', { method: 'POST', body: { username, password } });
+  assert.equal(res.status, 200, `login as ${username} failed`);
+  return (await res.json()).token;
+}
+
+const diskRequests = () => JSON.parse(fs.readFileSync(TEST_DB, 'utf8')).requests;
+
+// Starts server.js as a separate process and waits until it is listening.
+function startChild(port, dbFile) {
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port), DB_FILE: dbFile },
+  });
+  return new Promise((resolve, reject) => {
+    let out = '';
+    const timer = setTimeout(() => { child.kill(); reject(new Error('server did not start: ' + out)); }, 10000);
+    child.stdout.on('data', (d) => {
+      out += d;
+      if (out.includes('running on')) { clearTimeout(timer); resolve(child); }
+    });
+    child.stderr.on('data', (d) => (out += d));
+    child.on('exit', (code) => { clearTimeout(timer); reject(new Error(`server exited with ${code}: ${out}`)); });
+  });
+}
+
+function stopChild(child) {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null) return resolve();
+    child.once('exit', resolve);
+    child.kill();
+  });
+}
+
+function freePort() {
+  return new Promise((resolve) => {
+    const s = net.createServer();
+    s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
   });
 }
 
@@ -90,6 +163,52 @@ describe('Basic API', () => {
   test('unknown API route returns 404', async () => {
     const res = await api('/api/does-not-exist');
     assert.equal(res.status, 404);
+    for (const p of ['/api', '/api/health/extra', '/api/requests/REQ-1A2B3C/extra']) {
+      const r = await api(p);
+      assert.equal(r.status, 404, `${p} should be 404`);
+      assert.match(r.headers.get('content-type') || '', /application\/json/);
+    }
+  });
+
+  test('wrong method on a real route returns 405 with an Allow header', async () => {
+    const put = await api('/api/requests', { method: 'PUT', body: validRequest });
+    assert.equal(put.status, 405);
+    assert.equal(put.headers.get('allow'), 'GET, HEAD, POST');
+
+    const post = await api('/api/health', { method: 'POST', body: {} });
+    assert.equal(post.status, 405);
+    assert.equal(post.headers.get('allow'), 'GET, HEAD');
+
+    const one = await api('/api/requests/REQ-1A2B3C', { method: 'PUT', body: {} });
+    assert.equal(one.status, 405);
+    assert.equal(one.headers.get('allow'), 'GET, HEAD, PATCH, DELETE');
+
+    const login = await api('/api/login');
+    assert.equal(login.status, 405);
+    assert.equal(login.headers.get('allow'), 'POST');
+
+    const page = await fetch(base + '/', { method: 'POST' });
+    assert.equal(page.status, 405);
+    assert.equal(page.headers.get('allow'), 'GET, HEAD');
+  });
+
+  test('HEAD /api/health returns 200 with no body', async () => {
+    const res = await api('/api/health', { method: 'HEAD' });
+    assert.equal(res.status, 200);
+    assert.equal(await res.text(), '');
+  });
+
+  test('GET /api/stats matches the counts in GET /api/requests', async () => {
+    const list = await (await api('/api/requests')).json();
+    const res = await api('/api/stats');
+    assert.equal(res.status, 200);
+    const count = (s) => list.filter((r) => r.status === s).length;
+    assert.deepEqual(await res.json(), {
+      total: list.length,
+      open: count('open'),
+      in_progress: count('in_progress'),
+      resolved: count('resolved'),
+    });
   });
 });
 
@@ -116,6 +235,25 @@ describe('J1 - browse, search and filter', () => {
     const list = await (await api('/api/requests?q=zzzznothing')).json();
     assert.deepEqual(list, []);
   });
+
+  test('filter by fieldId=F4 returns only requests for that field', async () => {
+    const made = await api('/api/requests', { method: 'POST', body: { ...validRequest, fieldId: 'F4' } });
+    assert.equal(made.status, 201);
+    const res = await api('/api/requests?fieldId=F4');
+    assert.equal(res.status, 200);
+    const list = await res.json();
+    assert.ok(list.length > 0);
+    assert.ok(list.every((r) => r.fieldId === 'F4'));
+  });
+
+  test('invalid filter values are rejected with 400', async () => {
+    const tooLong = 'q=' + 'a'.repeat(101);
+    for (const query of ['status=banana', 'category=zzz', 'fieldId=F99', tooLong]) {
+      const res = await api('/api/requests?' + query);
+      assert.equal(res.status, 400, `?${query.slice(0, 20)} should be 400`);
+      assert.ok((await res.json()).error);
+    }
+  });
 });
 
 describe('J2 - submit a service request', () => {
@@ -127,6 +265,8 @@ describe('J2 - submit a service request', () => {
     const rec = await res.json();
     assert.match(rec.id, /^REQ-[0-9A-F]{6}$/);
     assert.equal(rec.status, 'open');
+    assert.equal('email' in rec, false, 'the 201 response must not contain the email');
+    assert.equal(res.headers.get('location'), '/api/requests/' + rec.id);
     createdId = rec.id;
 
     // read it back and check the stored data, not just the status code
@@ -150,6 +290,75 @@ describe('J2 - submit a service request', () => {
     const res = await api('/api/requests/' + createdId);
     assert.equal(res.status, 200);
     assert.equal((await res.json()).title, validRequest.title);
+  });
+
+  test('record survives a real restart of the server process', async () => {
+    for (const f of [RESTART_DB, RESTART_DB + '.tmp']) if (fs.existsSync(f)) fs.unlinkSync(f);
+    const port = await freePort();
+    const url = `http://127.0.0.1:${port}`;
+    let child = await startChild(port, RESTART_DB);
+    let id;
+    try {
+      const res = await fetch(url + '/api/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...validRequest, title: 'Survives a real restart' }),
+      });
+      assert.equal(res.status, 201);
+      id = (await res.json()).id;
+    } finally {
+      await stopChild(child);
+    }
+    // the first process is gone: nothing is listening on the port any more
+    await assert.rejects(fetch(url + '/api/health'));
+
+    child = await startChild(port, RESTART_DB);
+    try {
+      const res = await fetch(url + '/api/requests/' + id);
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).title, 'Survives a real restart');
+    } finally {
+      await stopChild(child);
+      for (const f of [RESTART_DB, RESTART_DB + '.tmp']) if (fs.existsSync(f)) fs.unlinkSync(f);
+    }
+  });
+
+  test('a damaged database file stops start-up with a clear message', async () => {
+    fs.writeFileSync(BROKEN_DB, '{ "users": [');
+    try {
+      await assert.rejects(
+        async () => stopChild(await startChild(await freePort(), BROKEN_DB)),
+        /npm run reset/,
+      );
+    } finally {
+      fs.unlinkSync(BROKEN_DB);
+    }
+  });
+
+  test('client-sent status, id, note and history are ignored (mass assignment)', async () => {
+    const res = await api('/api/requests', {
+      method: 'POST',
+      body: { ...validRequest, id: 'REQ-HACKED', status: 'resolved', note: 'closed by client', history: [], createdAt: '2000-01-01T00:00:00.000Z', role: 'agronomist' },
+    });
+    assert.equal(res.status, 201);
+    const rec = await res.json();
+    assert.match(rec.id, /^REQ-[0-9A-F]{6}$/);
+    const stored = diskRequests().find((r) => r.id === rec.id);
+    assert.ok(stored, 'record missing from db file');
+    assert.equal(stored.status, 'open');
+    assert.equal(stored.note, '');
+    assert.equal(stored.history.length, 1);
+    assert.equal(stored.history[0].status, 'open');
+    assert.notEqual(stored.createdAt, '2000-01-01T00:00:00.000Z');
+    assert.equal('role' in stored, false);
+    assert.equal(diskRequests().some((r) => r.id === 'REQ-HACKED'), false);
+  });
+
+  test('a body that is not application/json is rejected with 415 and not stored', async () => {
+    const before = diskRequests().length;
+    const res = await api('/api/requests', { method: 'POST', raw: JSON.stringify(validRequest), type: 'text/plain' });
+    assert.equal(res.status, 415);
+    assert.equal(diskRequests().length, before);
   });
 
   test('missing fields are rejected with 422 and per-field errors', async () => {
@@ -180,8 +389,8 @@ describe('J2 - submit a service request', () => {
     assert.equal(res.status, 400);
   });
 
-  // KNOWN BUG (server.js readBody): req.destroy() runs before the 413 response is
-  // written, so the client sees a dropped connection instead of a 413 status.
+  // Regression test for a fixed defect: the client used to see a dropped connection
+  // instead of a 413 status. See docs/diagnosis.md.
   test('body larger than 10KB is rejected with 413', async () => {
     const big = { ...validRequest, description: 'x'.repeat(12 * 1024) };
     let status;
@@ -241,6 +450,7 @@ describe('J3 - staff update a request', () => {
   test('PATCH without a token returns 401', async () => {
     const res = await api('/api/requests/' + id, { method: 'PATCH', body: { status: 'in_progress' } });
     assert.equal(res.status, 401);
+    assert.equal(res.headers.get('www-authenticate'), 'Bearer');
     const got = await (await api('/api/requests/' + id)).json();
     assert.equal(got.status, 'open', 'status must not change without auth');
   });
@@ -250,6 +460,34 @@ describe('J3 - staff update a request', () => {
     assert.equal(res.status, 401);
   });
 
+  test('PATCH and DELETE without a token on an unknown id return 401, not 404', async () => {
+    const patch = await api('/api/requests/REQ-000000', { method: 'PATCH', body: { status: 'in_progress' } });
+    assert.equal(patch.status, 401);
+    const del = await api('/api/requests/REQ-000000', { method: 'DELETE' });
+    assert.equal(del.status, 401);
+    assert.equal(del.headers.get('www-authenticate'), 'Bearer');
+  });
+
+  test('role check: a worker cannot update or delete a request (403)', async () => {
+    const workerToken = await loginAs('worker', WORKER_PASSWORD);
+    const before = diskRequests().find((r) => r.id === id);
+
+    const patch = await api('/api/requests/' + id, { method: 'PATCH', body: { status: 'in_progress', note: 'worker edit' }, auth: workerToken });
+    assert.equal(patch.status, 403);
+    assert.deepEqual(diskRequests().find((r) => r.id === id), before, 'record must not change');
+
+    const del = await api('/api/requests/' + id, { method: 'DELETE', auth: workerToken });
+    assert.equal(del.status, 403);
+    assert.deepEqual(diskRequests().find((r) => r.id === id), before, 'record must still exist');
+    assert.equal((await api('/api/requests/' + id)).status, 200);
+  });
+
+  test('login with an unknown username returns 401', async () => {
+    const res = await api('/api/login', { method: 'POST', body: { username: 'nobody', password: STAFF_PASSWORD } });
+    assert.equal(res.status, 401);
+    assert.equal('token' in (await res.json()), false);
+  });
+
   test('login with wrong password returns 401', async () => {
     const res = await api('/api/login', { method: 'POST', body: { username: 'agronomist', password: 'wrong' } });
     assert.equal(res.status, 401);
@@ -257,7 +495,7 @@ describe('J3 - staff update a request', () => {
   });
 
   test('login with correct password returns a token', async () => {
-    const res = await api('/api/login', { method: 'POST', body: { username: 'agronomist', password: 'farm2026' } });
+    const res = await api('/api/login', { method: 'POST', body: { username: 'agronomist', password: STAFF_PASSWORD } });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.role, 'agronomist');
@@ -274,9 +512,24 @@ describe('J3 - staff update a request', () => {
     assert.equal(got.history.at(-1).by, 'agronomist');
   });
 
-  test('unknown status value returns 422', async () => {
+  test('unknown status value returns 422 and the record is unchanged', async () => {
+    const before = diskRequests().find((r) => r.id === id);
     const res = await api('/api/requests/' + id, { method: 'PATCH', body: { status: 'done' }, auth: token });
     assert.equal(res.status, 422);
+    assert.ok((await res.json()).fields.status);
+    assert.deepEqual(diskRequests().find((r) => r.id === id), before);
+  });
+
+  test('a note that is not text, or longer than 300 characters, returns 422', async () => {
+    const before = diskRequests().find((r) => r.id === id);
+    const notText = await api('/api/requests/' + id, { method: 'PATCH', body: { status: 'resolved', note: { text: 'fixed' } }, auth: token });
+    assert.equal(notText.status, 422);
+    assert.ok((await notText.json()).fields.note);
+
+    const tooLong = await api('/api/requests/' + id, { method: 'PATCH', body: { status: 'resolved', note: 'x'.repeat(301) }, auth: token });
+    assert.equal(tooLong.status, 422);
+    assert.ok((await tooLong.json()).fields.note);
+    assert.deepEqual(diskRequests().find((r) => r.id === id), before);
   });
 
   test('business rule: resolving without a note returns 422', async () => {
@@ -315,6 +568,8 @@ describe('J3 - staff update a request', () => {
     assert.equal(res.status, 204);
     const got = await api('/api/requests/' + id);
     assert.equal(got.status, 404);
+    // gone from the database file on disk too, not only from memory
+    assert.equal(diskRequests().some((r) => r.id === id), false);
   });
 
   test('logout ends the session', async () => {
@@ -329,15 +584,68 @@ describe('Security controls', () => {
   test('path traversal cannot read the database file', async () => {
     for (const p of ['/..%2Fdata%2Fdb.json', '/../data/db.json', '/%2e%2e/data/db.json', '/..%2F..%2Fserver.js']) {
       const res = await rawGet(p);
-      assert.notEqual(res.status, 200, `${p} returned 200`);
-      assert.ok(!res.body.includes('"users"'), `${p} leaked database contents`);
+      assert.ok([403, 404].includes(res.status), `${p} returned ${res.status}`);
+      assert.ok(!res.body.includes('users'), `${p} leaked database contents`);
     }
+  });
+
+  test('a malformed request URL gets 400 and the server keeps running', async () => {
+    const reply = await rawSocket('GET //[ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+    assert.match(reply, /^HTTP\/1\.1 400 /);
+    const health = await api('/api/health');
+    assert.equal(health.status, 200);
+  });
+
+  test('malformed percent-encoding in a path gets 400, not 500', async () => {
+    const res = await rawGet('/%E0%A4%A');
+    assert.equal(res.status, 400);
+    assert.equal((await api('/api/health')).status, 200);
+  });
+
+  test('login is blocked with 429 after 5 wrong passwords', async () => {
+    resetLoginLimits();
+    for (let i = 0; i < 5; i++) {
+      const res = await api('/api/login', { method: 'POST', body: { username: 'agronomist', password: 'wrong-' + i } });
+      assert.equal(res.status, 401, `wrong login ${i + 1} should be 401`);
+    }
+    // the sixth attempt is refused even though the password is right
+    const blocked = await api('/api/login', { method: 'POST', body: { username: 'agronomist', password: STAFF_PASSWORD } });
+    assert.equal(blocked.status, 429);
+    assert.ok(Number(blocked.headers.get('retry-after')) > 0);
+    assert.equal('token' in (await blocked.json()), false);
+
+    resetLoginLimits();
+    const ok = await api('/api/login', { method: 'POST', body: { username: 'agronomist', password: STAFF_PASSWORD } });
+    assert.equal(ok.status, 200);
+  });
+
+  test('a successful login clears the wrong-login counter', async () => {
+    resetLoginLimits();
+    for (let round = 0; round < 2; round++) {
+      for (let i = 0; i < 4; i++) {
+        const res = await api('/api/login', { method: 'POST', body: { username: 'agronomist', password: 'wrong' } });
+        assert.equal(res.status, 401);
+      }
+      await loginAs('agronomist', STAFF_PASSWORD);
+    }
+  });
+
+  test('the tests never create data/credentials.txt', () => {
+    assert.equal(fs.existsSync(CREDENTIALS), credentialsExistedBefore);
   });
 
   test('API responses send security headers', async () => {
     const res = await api('/api/health');
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(res.headers.get('x-frame-options'), 'DENY');
+    assert.match(res.headers.get('content-security-policy') || '', /default-src 'self'/);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+  });
+
+  test('a static 404 also sends the security headers', async () => {
+    const res = await fetch(base + '/no-such-page.html');
+    assert.equal(res.status, 404);
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     assert.match(res.headers.get('content-security-policy') || '', /default-src 'self'/);
   });
 
@@ -349,7 +657,7 @@ describe('Security controls', () => {
   });
 
   test('password hashes are never returned by the API', async () => {
-    const res = await api('/api/login', { method: 'POST', body: { username: 'agronomist', password: 'farm2026' } });
+    const res = await api('/api/login', { method: 'POST', body: { username: 'agronomist', password: STAFF_PASSWORD } });
     const text = JSON.stringify(await res.json());
     assert.ok(!text.includes('hash') && !text.includes('salt'));
   });
@@ -361,5 +669,11 @@ describe('Security controls', () => {
     });
     assert.equal(res.status, 201);
     assert.equal(res.headers.get('content-type'), 'application/json; charset=utf-8');
+    // read it back: the text is stored exactly as sent, and only ever served as JSON
+    const { id } = await res.json();
+    const got = await api('/api/requests/' + id);
+    assert.equal(got.headers.get('content-type'), 'application/json; charset=utf-8');
+    assert.equal((await got.json()).title, '<script>alert(1)</script>');
+    assert.equal(diskRequests().find((r) => r.id === id).title, '<script>alert(1)</script>');
   });
 });
