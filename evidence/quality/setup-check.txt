@@ -29,4 +29,4 @@ credentials.txt
 db.json
 seed.json
 
-Note: this transcript was added in the commit after 0fe6923. That commit adds only this file, so the code checked here is the code in tag v1.1.
+Note: the commits after 0fe6923 add only this file and the repository link, so the code checked here is the code in tag v1.1.

@@ -12,7 +12,7 @@ On a working farm, problems turn up every day: a drip line gets blocked, pests a
 ## Setup and run
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/AnasDaif/smart-farming-servicehub.git
 cd servicehub
 git checkout v1.1    # the submitted version
 npm start            # starts the server on http://localhost:3000

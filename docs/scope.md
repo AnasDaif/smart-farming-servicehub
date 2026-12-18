@@ -10,7 +10,7 @@ This page follows the course proposal template. Team details are left blank here
 | Service domain | Farm maintenance and support requests (irrigation, pests, soil, equipment, sensors) |
 | Team identifier and contact | To be filled in on the proposal form |
 | Team members | To be filled in on the proposal form |
-| Repository | Local Git repository in this folder. Remote link to be added on the proposal form |
+| Repository | https://github.com/AnasDaif/smart-farming-servicehub |
 
 ## 2. Scope
 
