@@ -1,0 +1,46 @@
+# BEFORE the fix (server.js at commit e1671b1, started on port 3201 with a clean database)
+
+## 1. The failing request: body of 12 KB
+$ curl -i -X POST http://localhost:3201/api/requests -H "Content-Type: application/json" --data-binary @big.json
+curl: (52) Empty reply from server
+(curl exit code 52: the connection closed without any HTTP response)
+
+## 2. Further evidence: did the server crash?
+$ ps -p <pid> -o pid,command
+  PID COMMAND
+78151 node server-before.js
+$ cat server.log
+ServiceHub running on http://localhost:3201
+
+## 3. Further evidence: is the server still answering?
+$ curl -i http://localhost:3201/api/health
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"ok":true}
+
+
+## 4. Further evidence: the same route with a small body (about 0.2 KB)
+$ curl -i -X POST http://localhost:3201/api/requests ... -d {small valid request}
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+
+## 5. Further evidence: was the oversized request saved?
+$ grep -c "Big body test" db.json
+0
+$ grep -c "Small body test" db.json
+1

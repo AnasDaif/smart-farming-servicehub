@@ -1,0 +1,217 @@
+J3 Review or update - access rule, business rules and stored data
+
+### Update without logging in -> 401
+$ curl -i -X PATCH /api/requests/REQ-1A2B3C -H Content-Type: application/json -d {"status":"in_progress"}
+HTTP/1.1 401 Unauthorized
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+WWW-Authenticate: Bearer
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Log in as an agronomist first"}
+
+
+### Login with a wrong password -> 401
+$ curl -i -X POST /api/login -H Content-Type: application/json -d {"username":"agronomist","password":"wrong-password"}
+HTTP/1.1 401 Unauthorized
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Wrong username or password"}
+
+
+### Login as agronomist -> 200 and a session token (token not printed here)
+token received: yes
+
+### Authorized update: open -> in_progress -> 200
+$ curl -i -X PATCH /api/requests/REQ-1A2B3C -H Content-Type: application/json -H Authorization: Bearer <token> -d {"status":"in_progress","note":"Technician sent to row 7."}
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"id":"REQ-1A2B3C","title":"Drip line blocked in row 7","description":"Several trees in row 7 are not getting water, the drip line looks blocked near the valve.","requester":"Farm worker","fieldId":"F4","category":"irrigation","priority":"high","status":"in_progress","note":"Technician sent to row 7.","createdAt":"2026-12-10T08:30:00.000Z","updatedAt":"2026-12-18T21:09:28.682Z","history":[{"status":"open","at":"2026-12-10T08:30:00.000Z","by":"Farm worker"},{"status":"in_progress","at":"2026-12-18T21:09:28.682Z","by":"agronomist","note":"Technician sent to row 7."}]}
+
+
+### Stored data check: status in the database file
+      "status": "in_progress",
+
+### Business rule: resolve without a note -> 422
+$ curl -i -X PATCH /api/requests/REQ-1A2B3C -H Content-Type: application/json -H Authorization: Bearer <token> -d {"status":"resolved"}
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Validation failed","fields":{"note":"A resolution note of at least 5 characters is required."}}
+
+
+### Resolve with a note -> 200
+$ curl -i -X PATCH /api/requests/REQ-1A2B3C -H Content-Type: application/json -H Authorization: Bearer <token> -d {"status":"resolved","note":"Drip line flushed and valve replaced."}
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"id":"REQ-1A2B3C","title":"Drip line blocked in row 7","description":"Several trees in row 7 are not getting water, the drip line looks blocked near the valve.","requester":"Farm worker","fieldId":"F4","category":"irrigation","priority":"high","status":"resolved","note":"Drip line flushed and valve replaced.","createdAt":"2026-12-10T08:30:00.000Z","updatedAt":"2026-12-18T21:09:28.699Z","history":[{"status":"open","at":"2026-12-10T08:30:00.000Z","by":"Farm worker"},{"status":"in_progress","at":"2026-12-18T21:09:28.682Z","by":"agronomist","note":"Technician sent to row 7."},{"status":"resolved","at":"2026-12-18T21:09:28.699Z","by":"agronomist","note":"Drip line flushed and valve replaced."}]}
+
+
+### Business rule: a resolved request cannot go back -> 409
+$ curl -i -X PATCH /api/requests/REQ-1A2B3C -H Content-Type: application/json -H Authorization: Bearer <token> -d {"status":"in_progress"}
+HTTP/1.1 409 Conflict
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Cannot move a request from \"resolved\" to \"in_progress\"."}
+
+
+### Access rule: logged in as worker (wrong role) -> 403
+$ curl -i -X PATCH /api/requests/REQ-4D5E6F -H Content-Type: application/json -H Authorization: Bearer <worker-token> -d {"status":"resolved","note":"worker tries to resolve"}
+HTTP/1.1 403 Forbidden
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Only agronomists can change requests"}
+
+
+### Stored data check: the record the worker tried to change is unchanged
+      "status": "in_progress",
+
+### Wrong method on a real route -> 405 with an Allow header
+$ curl -i -X PUT /api/requests
+HTTP/1.1 405 Method Not Allowed
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Allow: GET, HEAD, POST
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Method not allowed"}
+
+
+### Delete without logging in -> 401
+$ curl -i -X DELETE /api/requests/REQ-0D1E2F
+HTTP/1.1 401 Unauthorized
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+WWW-Authenticate: Bearer
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Log in as an agronomist first"}
+
+
+### Authorized delete -> 204
+$ curl -i -X DELETE /api/requests/REQ-0D1E2F -H Authorization: Bearer <token>
+HTTP/1.1 204 No Content
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+
+
+### Deleted record is gone -> 404
+$ curl -i /api/requests/REQ-0D1E2F
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Request not found"}
+
+
+### Logout
+$ curl -i -X POST /api/logout -H Authorization: Bearer <token>
+HTTP/1.1 204 No Content
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+
+
+### The old token no longer works -> 401
+$ curl -i -X PATCH /api/requests/REQ-4D5E6F -H Content-Type: application/json -H Authorization: Bearer <token> -d {"status":"resolved","note":"after logout"}
+HTTP/1.1 401 Unauthorized
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+WWW-Authenticate: Bearer
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Log in as an agronomist first"}
+
+

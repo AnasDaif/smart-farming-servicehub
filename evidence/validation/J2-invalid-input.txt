@@ -1,0 +1,117 @@
+J2 server-side validation - invalid input is rejected and nothing is saved
+
+### Empty object -> 422 with one message per field
+$ curl -i -X POST /api/requests -H Content-Type: application/json -d {}
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Validation failed","fields":{"title":"Title must be 5-80 characters.","description":"Description must be 10-500 characters.","requester":"Name must be 2-60 characters.","email":"Enter a valid email address.","category":"Choose a valid category.","priority":"Choose a valid priority.","fieldId":"Choose an existing field."}}
+
+
+### Bad email and unknown field -> 422
+$ curl -i -X POST /api/requests -H Content-Type: application/json -d {"title":"Pump pressure is low","description":"The main pump is weak today.","requester":"Field worker","email":"not-an-email","fieldId":"F99","category":"irrigation","priority":"low"}
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Validation failed","fields":{"email":"Enter a valid email address.","fieldId":"Choose an existing field."}}
+
+
+### Business rule: high priority with a short description -> 422
+$ curl -i -X POST /api/requests -H Content-Type: application/json -d {"title":"Pump pressure is low","description":"Pump is weak.","requester":"Field worker","email":"worker@farm.test","fieldId":"F2","category":"irrigation","priority":"high"}
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Validation failed","fields":{"description":"High priority requests need at least 30 characters of description."}}
+
+
+### Wrong data types -> 422
+$ curl -i -X POST /api/requests -H Content-Type: application/json -d {"title":12345,"description":["a"],"requester":{"x":1},"email":null,"fieldId":2,"category":"irrigation","priority":"low"}
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Validation failed","fields":{"title":"Title must be 5-80 characters.","description":"Description must be 10-500 characters.","requester":"Name must be 2-60 characters.","email":"Enter a valid email address.","fieldId":"Choose an existing field."}}
+
+
+### Broken JSON -> 400
+$ curl -i -X POST /api/requests -H Content-Type: application/json -d {"title": 
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Invalid JSON body"}
+
+
+### JSON that is not an object -> 400
+$ curl -i -X POST /api/requests -H Content-Type: application/json -d [1,2,3]
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Body must be a JSON object"}
+
+
+### Client tries to set status and id itself -> ignored, record is created as open with a server id
+$ curl -i -X POST /api/requests -H Content-Type: application/json -d {"title":"Pump pressure is low","description":"The main irrigation pump only reaches half of its normal pressure.","requester":"Field worker","email":"worker@farm.test","fieldId":"F2","category":"irrigation","priority":"medium","status":"resolved","id":"REQ-HACKED","note":"injected"}
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Location: /api/requests/REQ-43C800
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"id":"REQ-43C800","title":"Pump pressure is low","description":"The main irrigation pump only reaches half of its normal pressure.","requester":"Field worker","fieldId":"F2","category":"irrigation","priority":"medium","status":"open","note":"","createdAt":"2026-12-18T21:09:28.607Z","updatedAt":"2026-12-18T21:09:28.607Z","history":[{"status":"open","at":"2026-12-18T21:09:28.607Z","by":"Field worker"}]}
+
+
+### Stored data check
+records before: 5, records after: 6 (only the one valid request above was added)

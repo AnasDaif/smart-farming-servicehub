@@ -1,0 +1,59 @@
+J2 Create or submit - POST, stored data and restart proof
+
+### Valid submission -> 201 Created
+$ curl -i -X POST /api/requests -H Content-Type: application/json -d {"title":"Pump pressure is low","description":"The main irrigation pump only reaches half of its normal pressure.","requester":"Field worker","email":"worker@farm.test","fieldId":"F2","category":"irrigation","priority":"medium"}
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Location: /api/requests/REQ-2C8A7E
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"id":"REQ-2C8A7E","title":"Pump pressure is low","description":"The main irrigation pump only reaches half of its normal pressure.","requester":"Field worker","fieldId":"F2","category":"irrigation","priority":"medium","status":"open","note":"","createdAt":"2026-12-18T21:09:28.190Z","updatedAt":"2026-12-18T21:09:28.190Z","history":[{"status":"open","at":"2026-12-18T21:09:28.190Z","by":"Field worker"}]}
+
+
+### Stored data check: the new record is in the database file on disk
+$ grep -c REQ-2C8A7E db.json
+1
+
+### Read the new record back from the API
+$ curl -i /api/requests/REQ-2C8A7E
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"id":"REQ-2C8A7E","title":"Pump pressure is low","description":"The main irrigation pump only reaches half of its normal pressure.","requester":"Field worker","fieldId":"F2","category":"irrigation","priority":"medium","status":"open","note":"","createdAt":"2026-12-18T21:09:28.190Z","updatedAt":"2026-12-18T21:09:28.190Z","history":[{"status":"open","at":"2026-12-18T21:09:28.190Z","by":"Field worker"}]}
+
+
+### Restart proof: stop the server process, start a new one on the same database file
+server stopped (pid 78507)
+server started again (pid 78572)
+
+### The record is still there after the restart
+$ curl -i /api/requests/REQ-2C8A7E
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"id":"REQ-2C8A7E","title":"Pump pressure is low","description":"The main irrigation pump only reaches half of its normal pressure.","requester":"Field worker","fieldId":"F2","category":"irrigation","priority":"medium","status":"open","note":"","createdAt":"2026-12-18T21:09:28.190Z","updatedAt":"2026-12-18T21:09:28.190Z","history":[{"status":"open","at":"2026-12-18T21:09:28.190Z","by":"Field worker"}]}
+
+

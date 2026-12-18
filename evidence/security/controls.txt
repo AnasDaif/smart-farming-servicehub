@@ -1,0 +1,145 @@
+Security controls - each threat is tried against the running server
+
+### Path traversal: try to read the database through the static file server
+$ curl -i --path-as-is /../data/db.json
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Not found"}
+
+
+### Path traversal, URL-encoded
+$ curl -i --path-as-is /..%2Fdata%2Fdb.json
+HTTP/1.1 403 Forbidden
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Forbidden"}
+
+
+### Broken URL encoding -> controlled 400, no crash
+$ curl -i /%E0%A4%A
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Malformed URL"}
+
+
+### Oversized body (12 KB, limit is 10 KB) -> 413
+$ curl -i -X POST /api/requests -H Content-Type: application/json --data-binary @big.json
+HTTP/1.1 413 Payload Too Large
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Request body too large"}
+
+
+### Stored XSS attempt: script tag is saved as plain text (the page shows it with textContent, so it never runs)
+$ curl -i -X POST /api/requests -H Content-Type: application/json -d {"title":"<script>alert(1)</script>","description":"<img src=x onerror=alert(1)> test of script injection","requester":"Tester","email":"t@farm.test","fieldId":"F1","category":"sensor","priority":"low"}
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Location: /api/requests/REQ-994958
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"id":"REQ-994958","title":"<script>alert(1)</script>","description":"<img src=x onerror=alert(1)> test of script injection","requester":"Tester","fieldId":"F1","category":"sensor","priority":"low","status":"open","note":"","createdAt":"2026-12-18T21:09:28.889Z","updatedAt":"2026-12-18T21:09:28.889Z","history":[{"status":"open","at":"2026-12-18T21:09:28.889Z","by":"Tester"}]}
+
+
+### Privacy: the public list never contains an email address
+$ curl -i /api/requests?q=script
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+[{"id":"REQ-994958","title":"<script>alert(1)</script>","description":"<img src=x onerror=alert(1)> test of script injection","requester":"Tester","fieldId":"F1","category":"sensor","priority":"low","status":"open","note":"","createdAt":"2026-12-18T21:09:28.889Z","updatedAt":"2026-12-18T21:09:28.889Z","history":[{"status":"open","at":"2026-12-18T21:09:28.889Z","by":"Tester"}]}]
+
+
+### count of the word email in the full public list
+0
+
+### Security headers on a page (CSP, nosniff, frame protection)
+$ curl -i -o /dev/null -D - /
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Cache-Control: no-cache
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+
+
+### Forged token -> 401
+$ curl -i -X PATCH /api/requests/REQ-4D5E6F -H Content-Type: application/json -H Authorization: Bearer 0000000000000000 -d {"status":"resolved","note":"forged"}
+HTTP/1.1 401 Unauthorized
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+WWW-Authenticate: Bearer
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Log in as an agronomist first"}
+
+
+### Password storage: the database holds a salted scrypt hash, never the password
+0
+(0 = the plain password does not appear in the database file)
+
+### Brute-force protection: 6 wrong logins in a row
+attempt 1 -> HTTP 401
+attempt 2 -> HTTP 401
+attempt 3 -> HTTP 401
+attempt 4 -> HTTP 401
+attempt 5 -> HTTP 401
+attempt 6 -> HTTP 429

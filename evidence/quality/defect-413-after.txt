@@ -1,0 +1,15 @@
+# AFTER the fix (current server.js)
+$ curl -i -X POST /api/requests -H "Content-Type: application/json" --data-binary @big.json   (body = 12 KB)
+HTTP/1.1 413 Payload Too Large
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'
+Cache-Control: no-store
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"error":"Request body too large"}
+
