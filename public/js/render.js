@@ -21,7 +21,7 @@ const fmtDate = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'm
 export function renderStats(stats) {
   for (const [key, val] of Object.entries(stats)) {
     const node = document.querySelector(`[data-stat="${key}"]`);
-    if (node) node.textContent = val;
+    if (node && node.textContent !== String(val)) node.textContent = val;
   }
 }
 
@@ -29,15 +29,16 @@ export function renderFields(fields, activeFieldId, openCounts) {
   const grid = document.getElementById('field-grid');
   grid.replaceChildren(
     ...fields.map((f) =>
+      // only phrasing content (spans) is valid inside a <button>
       el('button', { type: 'button', class: 'field-card', 'data-field': f.id, 'aria-pressed': String(f.id === activeFieldId) },
-        el('h3', {}, el('span', { text: f.name }), el('span', { class: `health health-${f.health}`, text: f.health })),
-        el('p', { class: 'field-meta', text: `${f.crop} · ${f.areaHa} ha · ${openCounts[f.id] || 0} active request(s)` }),
-        el('dl', { class: 'readings' },
-          el('div', {}, el('dt', { text: 'Moisture' }), el('dd', { text: `${f.moisture}%` })),
-          el('div', {}, el('dt', { text: 'Temp' }), el('dd', { text: `${f.temperature}°C` })),
-          el('div', {}, el('dt', { text: 'Soil pH' }), el('dd', { text: f.ph })),
+        el('span', { class: 'field-name' }, el('span', { text: f.name }), el('span', { class: `health health-${f.health}`, text: f.health })),
+        el('span', { class: 'field-meta', text: `${f.crop} · ${f.areaHa} ha · ${openCounts[f.id] || 0} active request(s)` }),
+        el('span', { class: 'readings' },
+          el('span', { class: 'reading' }, el('span', { class: 'reading-label', text: 'Moisture' }), el('span', { class: 'reading-value', text: `${f.moisture}%` })),
+          el('span', { class: 'reading' }, el('span', { class: 'reading-label', text: 'Temp' }), el('span', { class: 'reading-value', text: `${f.temperature}°C` })),
+          el('span', { class: 'reading' }, el('span', { class: 'reading-label', text: 'Soil pH' }), el('span', { class: 'reading-value', text: f.ph })),
         ),
-        el('div', { class: 'meter', 'aria-hidden': 'true' }, el('span', { style: `width:${Math.min(100, f.moisture * 2)}%` })),
+        el('span', { class: 'meter', 'aria-hidden': 'true' }, el('span', { style: `width:${Math.min(100, f.moisture * 2)}%` })),
       ),
     ),
   );
@@ -51,16 +52,29 @@ export function fillFieldSelects(fields) {
   }
 }
 
-export function renderRequests(requests, fields, user, loading) {
+export function renderRequests(requests, fields, user, loading, error) {
   const list = document.getElementById('request-list');
   const count = document.getElementById('result-count');
   const fieldName = Object.fromEntries(fields.map((f) => [f.id, f.name]));
-  count.textContent = loading ? 'Loading…' : `${requests.length} request(s) found`;
-
-  if (!requests.length && !loading) {
+  list.setAttribute('aria-busy', String(loading));
+  if (loading) {
+    count.textContent = 'Loading…';
+    return; // keep the current list on screen until the new one arrives
+  }
+  if (error) {
+    count.textContent = '';
+    list.replaceChildren(el('li', { class: 'empty' }, el('p', { role: 'alert', text: `Could not load requests: ${error}. Check that the server is running and reload the page.` })));
+    return;
+  }
+  count.textContent = `${requests.length} request(s) found`;
+  if (!requests.length) {
     list.replaceChildren(el('li', { class: 'empty', text: 'No requests match these filters.' }));
     return;
   }
+
+  // remember what the user was doing so a re-render does not throw it away
+  const focusId = document.activeElement?.id;
+  const drafts = Object.fromEntries([...list.querySelectorAll('input[name="note"]')].map((i) => [i.id, i.value]));
 
   list.replaceChildren(
     ...requests.map((r) => {
@@ -80,12 +94,23 @@ export function renderRequests(requests, fields, user, loading) {
           el('span', { class: 'tag', text: `by ${r.requester}` }),
         ),
         r.note ? el('p', { class: 'note', text: `Agronomist note: ${r.note}` }) : null,
+        el('details', { class: 'history' },
+          el('summary', { text: `History (${r.history.length})` }),
+          el('ol', {}, ...r.history.map((h) =>
+            el('li', { text: `${fmtDate(h.at)}: ${STATUS_LABEL[h.status]} by ${h.by}${h.note ? `. ${h.note}` : ''}` }))),
+        ),
       );
 
       if (user) item.append(staffControls(r));
       return item;
     }),
   );
+
+  for (const [id, value] of Object.entries(drafts)) {
+    const input = document.getElementById(id);
+    if (input) input.value = value;
+  }
+  if (focusId && list.querySelector(`#${CSS.escape(focusId)}`)) document.getElementById(focusId).focus({ preventScroll: true });
 }
 
 function staffControls(r) {
@@ -101,14 +126,17 @@ function staffControls(r) {
       ),
       el('div', { class: 'form-row' },
         el('label', { for: noteId, text: 'Note (required to resolve)' }),
-        el('input', { id: noteId, name: 'note', maxlength: '300' }),
+        el('input', { id: noteId, name: 'note', maxlength: '300', 'aria-describedby': `e-${r.id}` }),
       ),
-      el('button', { type: 'submit', class: 'btn btn-primary btn-small', text: 'Update' }),
+      el('button', { type: 'submit', class: 'btn btn-primary btn-small', id: `u-${r.id}`, 'aria-label': `Update ${r.id}: ${r.title}`, text: 'Update' }),
     );
   } else {
     box.append(el('span', { class: 'hint', text: 'Resolved requests are closed.' }));
   }
-  box.append(el('button', { type: 'button', class: 'btn btn-danger btn-small', 'data-delete': r.id, text: 'Delete' }));
+  box.append(
+    el('button', { type: 'button', class: 'btn btn-danger btn-small', id: `d-${r.id}`, 'data-delete': r.id, 'aria-label': `Delete ${r.id}: ${r.title}`, text: 'Delete' }),
+    el('p', { class: 'error', id: `e-${r.id}`, role: 'alert' }),
+  );
   return box;
 }
 

@@ -31,9 +31,9 @@
   <main id="main" class="wrap">
     <section id="dashboard" aria-labelledby="dash-title">
       <h1 id="dash-title">Farm dashboard</h1>
-      <p class="lead">Live field conditions and service requests for every plot on the farm.</p>
+      <p class="lead">Latest recorded field conditions and service requests for every plot on the farm.</p>
 
-      <div class="stats" id="stats" aria-live="polite">
+      <div class="stats" id="stats">
         <div class="stat"><span class="stat-num" data-stat="total">–</span><span class="stat-label">Total requests</span></div>
         <div class="stat stat-open"><span class="stat-num" data-stat="open">–</span><span class="stat-label">Open</span></div>
         <div class="stat stat-progress"><span class="stat-num" data-stat="in_progress">–</span><span class="stat-label">In progress</span></div>
@@ -46,7 +46,7 @@
     </section>
 
     <section id="requests" aria-labelledby="req-title">
-      <h2 id="req-title">Service requests</h2>
+      <h2 id="req-title" tabindex="-1">Service requests</h2>
       <form class="filters" id="filters" role="search" aria-label="Filter requests">
         <div class="form-row">
           <label for="f-q">Search</label>
@@ -85,6 +85,7 @@
     <section id="new-request" aria-labelledby="new-title">
       <h2 id="new-title">Submit a service request</h2>
       <form id="request-form" class="card form-card" novalidate>
+        <p class="hint">Fields marked * are required.</p>
         <div class="grid-2">
           <div class="form-row">
             <label for="r-title">Title <span aria-hidden="true">*</span></label>
@@ -108,7 +109,7 @@
             </select>
             <p class="error" id="err-category"></p>
           </div>
-          <fieldset class="form-row">
+          <fieldset class="form-row" aria-describedby="err-priority">
             <legend>Priority <span aria-hidden="true">*</span></legend>
             <div class="radios">
               <label><input type="radio" name="priority" value="low" checked> Low</label>

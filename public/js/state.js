@@ -2,7 +2,8 @@
 
 const state = {
   fields: [],
-  requests: [],
+  requests: [], // the list that matches the current filters
+  allRequests: [], // every request, used for the per-field counts
   stats: { total: 0, open: 0, in_progress: 0, resolved: 0 },
   filters: { q: '', status: '', category: '', fieldId: '' },
   user: null, // { username, role, token } when an agronomist is logged in
