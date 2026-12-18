@@ -1,0 +1,32 @@
+Setup check on a fresh clone
+Date: 2026-12-18 23:11   OS: macOS 26.6.2   Node: v26.15.0
+
+$ git clone <repository> servicehub && cd servicehub && git checkout v1.1
+checked out 0fe6923
+
+$ npm test
+ℹ tests 56
+ℹ suites 5
+ℹ pass 56
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 829.936834
+
+$ PORT=3300 npm start   (first start on a clean copy)
+Created 2 local account(s). Passwords are in data/credentials.txt
+ServiceHub running on http://localhost:3300
+
+$ curl -i http://localhost:3300/api/health
+HTTP/1.1 200 OK
+$ curl -s -o /dev/null -w "%{http_code}" http://localhost:3300/
+200
+$ curl -s http://localhost:3300/api/stats
+{"total":4,"open":2,"in_progress":1,"resolved":1}
+$ ls data
+credentials.txt
+db.json
+seed.json
+
+Note: this transcript was added in the commit after 0fe6923. That commit adds only this file, so the code checked here is the code in tag v1.1.
