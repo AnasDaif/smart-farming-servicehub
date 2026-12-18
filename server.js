@@ -276,7 +276,16 @@ function createServer() {
 }
 
 if (require.main === module) {
-  createServer().listen(PORT, () => console.log(`ServiceHub running on http://localhost:${PORT}`));
+  const server = createServer();
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`Port ${PORT} is already in use. The site may already be running at http://localhost:${PORT}.`);
+      console.error(`Stop the other server, or start on another port: PORT=3001 npm start`);
+      process.exit(1);
+    }
+    throw err;
+  });
+  server.listen(PORT, () => console.log(`ServiceHub running on http://localhost:${PORT}`));
 }
 
 module.exports = { createServer, hashPassword, reload: () => { db = loadDb(); } };
