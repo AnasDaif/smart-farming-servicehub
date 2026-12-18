@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Farming ServiceHub</title>
+  <meta name="description" content="Report and track farm service requests: irrigation, pests, soil, equipment and sensors.">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="/" aria-label="Smart Farming ServiceHub home">
+        <span class="brand-mark" aria-hidden="true">🌱</span>
+        <span>Smart Farming <strong>ServiceHub</strong></span>
+      </a>
+      <nav aria-label="Main">
+        <ul class="nav-list">
+          <li><a href="#dashboard">Dashboard</a></li>
+          <li><a href="#requests">Requests</a></li>
+          <li><a href="#new-request">New request</a></li>
+          <li><button type="button" id="staff-btn" class="btn btn-ghost">Staff login</button></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section id="dashboard" aria-labelledby="dash-title">
+      <h1 id="dash-title">Farm dashboard</h1>
+      <p class="lead">Live field conditions and service requests for every plot on the farm.</p>
+
+      <div class="stats" id="stats" aria-live="polite">
+        <div class="stat"><span class="stat-num" data-stat="total">–</span><span class="stat-label">Total requests</span></div>
+        <div class="stat stat-open"><span class="stat-num" data-stat="open">–</span><span class="stat-label">Open</span></div>
+        <div class="stat stat-progress"><span class="stat-num" data-stat="in_progress">–</span><span class="stat-label">In progress</span></div>
+        <div class="stat stat-done"><span class="stat-num" data-stat="resolved">–</span><span class="stat-label">Resolved</span></div>
+      </div>
+
+      <h2>Fields</h2>
+      <p class="hint">Select a field to show only its requests.</p>
+      <div class="field-grid" id="field-grid"></div>
+    </section>
+
+    <section id="requests" aria-labelledby="req-title">
+      <h2 id="req-title">Service requests</h2>
+      <form class="filters" id="filters" role="search" aria-label="Filter requests">
+        <div class="form-row">
+          <label for="f-q">Search</label>
+          <input id="f-q" name="q" type="search" placeholder="e.g. drip line">
+        </div>
+        <div class="form-row">
+          <label for="f-status">Status</label>
+          <select id="f-status" name="status">
+            <option value="">All</option>
+            <option value="open">Open</option>
+            <option value="in_progress">In progress</option>
+            <option value="resolved">Resolved</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="f-category">Category</label>
+          <select id="f-category" name="category">
+            <option value="">All</option>
+            <option value="irrigation">Irrigation</option>
+            <option value="pest">Pest</option>
+            <option value="soil">Soil</option>
+            <option value="equipment">Equipment</option>
+            <option value="sensor">Sensor</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="f-field">Field</label>
+          <select id="f-field" name="fieldId"><option value="">All</option></select>
+        </div>
+        <button type="reset" class="btn btn-ghost">Clear</button>
+      </form>
+      <p id="result-count" class="hint" aria-live="polite"></p>
+      <ul class="request-list" id="request-list"></ul>
+    </section>
+
+    <section id="new-request" aria-labelledby="new-title">
+      <h2 id="new-title">Submit a service request</h2>
+      <form id="request-form" class="card form-card" novalidate>
+        <div class="grid-2">
+          <div class="form-row">
+            <label for="r-title">Title <span aria-hidden="true">*</span></label>
+            <input id="r-title" name="title" required minlength="5" maxlength="80" aria-describedby="err-title">
+            <p class="error" id="err-title"></p>
+          </div>
+          <div class="form-row">
+            <label for="r-field">Field <span aria-hidden="true">*</span></label>
+            <select id="r-field" name="fieldId" required aria-describedby="err-fieldId"><option value="">Choose a field</option></select>
+            <p class="error" id="err-fieldId"></p>
+          </div>
+          <div class="form-row">
+            <label for="r-category">Category <span aria-hidden="true">*</span></label>
+            <select id="r-category" name="category" required aria-describedby="err-category">
+              <option value="">Choose a category</option>
+              <option value="irrigation">Irrigation</option>
+              <option value="pest">Pest</option>
+              <option value="soil">Soil</option>
+              <option value="equipment">Equipment</option>
+              <option value="sensor">Sensor</option>
+            </select>
+            <p class="error" id="err-category"></p>
+          </div>
+          <fieldset class="form-row">
+            <legend>Priority <span aria-hidden="true">*</span></legend>
+            <div class="radios">
+              <label><input type="radio" name="priority" value="low" checked> Low</label>
+              <label><input type="radio" name="priority" value="medium"> Medium</label>
+              <label><input type="radio" name="priority" value="high"> High</label>
+            </div>
+            <p class="error" id="err-priority"></p>
+          </fieldset>
+        </div>
+        <div class="form-row">
+          <label for="r-description">Description <span aria-hidden="true">*</span></label>
+          <textarea id="r-description" name="description" rows="4" required minlength="10" maxlength="500" aria-describedby="desc-hint err-description"></textarea>
+          <p class="hint" id="desc-hint">10–500 characters. High priority needs at least 30.</p>
+          <p class="error" id="err-description"></p>
+        </div>
+        <div class="grid-2">
+          <div class="form-row">
+            <label for="r-requester">Your name <span aria-hidden="true">*</span></label>
+            <input id="r-requester" name="requester" required minlength="2" maxlength="60" autocomplete="name" aria-describedby="err-requester">
+            <p class="error" id="err-requester"></p>
+          </div>
+          <div class="form-row">
+            <label for="r-email">Email <span aria-hidden="true">*</span></label>
+            <input id="r-email" name="email" type="email" required autocomplete="email" aria-describedby="err-email">
+            <p class="error" id="err-email"></p>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Submit request</button>
+        <p id="form-status" class="form-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+  </main>
+
+  <dialog id="login-dialog" aria-labelledby="login-title">
+    <form id="login-form" method="dialog" class="dialog-form">
+      <h2 id="login-title">Agronomist login</h2>
+      <p class="hint">Only agronomists can update or delete requests.</p>
+      <div class="form-row">
+        <label for="l-user">Username</label>
+        <input id="l-user" name="username" autocomplete="username" required>
+      </div>
+      <div class="form-row">
+        <label for="l-pass">Password</label>
+        <input id="l-pass" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <p class="error" id="login-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" id="login-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Log in</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <footer class="site-footer">
+    <div class="wrap">Smart Farming ServiceHub · CSE362c / CSE5531 · Fall 2026</div>
+  </footer>
+</body>
+</html>
