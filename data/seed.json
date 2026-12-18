@@ -1,12 +1,5 @@
 {
-  "users": [
-    {
-      "username": "agronomist",
-      "role": "agronomist",
-      "salt": "578d6c1384495ccf",
-      "hash": "feb7a2e82935c7ac144b361ee1e7fef7243077d2a42c252514cf91d3c3f32e87"
-    }
-  ],
+  "users": [],
   "fields": [
     {
       "id": "F1",

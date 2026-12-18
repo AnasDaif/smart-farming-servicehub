@@ -4,3 +4,4 @@ data/*.tmp
 data/test-*.json
 .env
 .DS_Store
+data/credentials.txt
