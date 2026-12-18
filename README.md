@@ -13,7 +13,7 @@ On a working farm, problems turn up every day: a drip line gets blocked, pests a
 
 ```bash
 git clone https://github.com/AnasDaif/smart-farming-servicehub.git
-cd servicehub
+cd smart-farming-servicehub
 git checkout v1.1    # the submitted version
 npm start            # starts the server on http://localhost:3000
 ```
