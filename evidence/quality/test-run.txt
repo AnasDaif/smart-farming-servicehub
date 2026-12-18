@@ -1,0 +1,59 @@
+
+> smart-farming-servicehub@1.0.0 test
+> node --test tests/
+
+▶ Basic API
+  ✔ GET /api/health returns 200 (15.747667ms)
+  ✔ GET /api/fields returns the 4 seeded fields (1.200209ms)
+  ✔ GET /api/requests never exposes requester emails (privacy) (6.049ms)
+  ✔ unknown API route returns 404 (0.523709ms)
+✔ Basic API (23.84275ms)
+▶ J1 - browse, search and filter
+  ✔ filter by status=open returns only open requests (0.631167ms)
+  ✔ filter by category=pest returns only pest requests (1.004458ms)
+  ✔ keyword search q=drip matches title or description (0.523208ms)
+  ✔ a search with no matches returns an empty list (0.469417ms)
+✔ J1 - browse, search and filter (2.780333ms)
+▶ J2 - submit a service request
+  ✔ valid request is stored with status "open" (201) (2.715375ms)
+  ✔ new record is written to the database file on disk (0.117459ms)
+  ✔ record survives a simulated restart (reload from disk) (0.445333ms)
+  ✔ missing fields are rejected with 422 and per-field errors (0.479666ms)
+  ✔ invalid email is rejected with 422 (0.393916ms)
+  ✔ unknown fieldId is rejected with 422 (0.328542ms)
+  ✔ invalid JSON body is rejected with 400 (0.314916ms)
+  ✔ body larger than 10KB is rejected with 413 (0.562416ms)
+  ✔ body larger than 10KB is refused and nothing is stored (0.471ms)
+  ✔ business rule: high priority needs a 30+ character description (0.908292ms)
+  ✔ rejected requests are not saved (0.676375ms)
+✔ J2 - submit a service request (7.613334ms)
+▶ J3 - staff update a request
+  ✔ PATCH without a token returns 401 (0.652542ms)
+  ✔ PATCH with a fake token returns 401 (0.282708ms)
+  ✔ login with wrong password returns 401 (24.106ms)
+  ✔ login with correct password returns a token (22.276708ms)
+  ✔ agronomist moves request open -> in_progress (200, stored) (1.0115ms)
+  ✔ unknown status value returns 422 (0.297417ms)
+  ✔ business rule: resolving without a note returns 422 (0.326708ms)
+  ✔ resolving with a note returns 200 and stores the note (0.628041ms)
+  ✔ business rule: resolved -> in_progress is blocked with 409 (0.423375ms)
+  ✔ PATCH on a missing request returns 404 (0.359208ms)
+  ✔ DELETE without a token returns 401 (0.329667ms)
+  ✔ DELETE with a token returns 204 and the record is gone (0.834125ms)
+  ✔ logout ends the session (0.509667ms)
+✔ J3 - staff update a request (52.791167ms)
+▶ Security controls
+  ✔ path traversal cannot read the database file (2.622584ms)
+  ✔ API responses send security headers (0.296166ms)
+  ✔ static pages send security headers (0.347709ms)
+  ✔ password hashes are never returned by the API (22.212917ms)
+  ✔ HTML in a request is stored as plain text, not executed by the server (0.667125ms)
+✔ Security controls (26.239833ms)
+ℹ tests 37
+ℹ suites 5
+ℹ pass 37
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 155.631334

@@ -61,17 +61,16 @@ function securityHeaders() {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0;
+    let tooBig = false;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY) {
-        reject({ status: 413, error: 'Request body too large' });
-        req.destroy();
-        return;
-      }
+      // stop storing data once over the limit, but keep reading so the 413 response can be sent
+      if (size > MAX_BODY) { tooBig = true; chunks.length = 0; return; }
       chunks.push(c);
     });
     req.on('end', () => {
+      if (tooBig) return reject({ status: 413, error: 'Request body too large' });
       if (!chunks.length) return resolve({});
       try {
         const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
