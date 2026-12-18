@@ -36,7 +36,7 @@ From the client output alone we could not tell these apart, so we did not change
 
 This is the fix for the root cause found in case 1.
 
-**Before** (`server.js` at commit `e1671b1`):
+**Before** (`server.js` at commit `a6a6883`):
 
 ```js
 if (size > MAX_BODY) {
@@ -64,4 +64,4 @@ req.on('end', () => {
 
 **Regression check.** After the fix the whole test suite was run again and every test passed (`evidence/quality/test-run.txt`). A second test, `body larger than 10KB is refused and nothing is stored`, checks the database file so the status code is not the only proof.
 
-To repeat the "before" result: `git show e1671b1:server.js > old-server.js`, start it with `PORT=3201 node old-server.js`, and send a body larger than 10 KB.
+To repeat the "before" result: `git show a6a6883:server.js > old-server.js`, start it with `PORT=3201 node old-server.js`, and send a body larger than 10 KB.

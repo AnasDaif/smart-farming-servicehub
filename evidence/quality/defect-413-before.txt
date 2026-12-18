@@ -1,4 +1,4 @@
-# BEFORE the fix (server.js at commit e1671b1, started on port 3201 with a clean database)
+# BEFORE the fix (server.js at commit a6a6883, started on port 3201 with a clean database)
 
 ## 1. The failing request: body of 12 KB
 $ curl -i -X POST http://localhost:3201/api/requests -H "Content-Type: application/json" --data-binary @big.json
